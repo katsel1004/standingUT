@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>정상파와 악기 시뮬레이터 - 고등학교 물리학</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- KaTeX v0.16.11 CSS & JS (동기 로드로 초기 렌더링 안정화) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --font-sans: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --accent-color: #e11d48;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: #f1f5f9;
+      color: #1e293b;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    /* KaTeX 수식 정렬 및 가독성 최적화 */
+    .katex {
+      font-size: 1.05em;
+    }
+    .katex-display {
+      margin: 0.35em 0;
+    }
+
+    /* 슬라이더 커스텀 스타일 (PC 마우스 및 터치 조작 최적화) */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent-color);
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent-color);
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-moz-range-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    /* Canvas 뷰포트 및 KaTeX HTML 오버레이 컨테이너 */
+    .canvas-wrapper {
+      position: relative;
+      width: 100%;
+      height: 360px;
+      border-radius: 1rem;
+      overflow: hidden;
+      user-select: none;
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+    @media (min-width: 1024px) {
+      .canvas-wrapper {
+        height: 410px;
+      }
+    }
+
+    #wave-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .overlay-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .overlay-badge {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+      white-space: nowrap;
+      line-height: 1.25;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 상단 헤더 및 3종 악기 선택 탭 -->
+  <header class="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- 교과 단원 타이틀 -->
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 text-white tracking-wide shrink-0">
+            물리학 · 역학과 에너지
+          </span>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+            악기에서 나는 소리 — 정상파 시뮬레이터
+          </h1>
+        </div>
+
+        <!-- 3종 악기 모드 전환 탭 -->
+        <nav class="grid grid-cols-1 sm:grid-cols-3 gap-2" role="tablist" aria-label="악기 종류 선택">
+          <button
+            type="button"
+            id="tab-string"
+            role="tab"
+            aria-selected="true"
+            onclick="switchMode('string')"
+            class="tab-btn flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold border transition-all cursor-pointer"
+          >
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-amber-400 text-white text-xs font-extrabold shrink-0">2</span>
+            <span>현악기에서 나는 소리</span>
+          </button>
+
+          <button
+            type="button"
+            id="tab-open"
+            role="tab"
+            aria-selected="false"
+            onclick="switchMode('open')"
+            class="tab-btn flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold border transition-all cursor-pointer"
+          >
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-amber-400 text-white text-xs font-extrabold shrink-0">3</span>
+            <span>양쪽이 열린 관악기</span>
+          </button>
+
+          <button
+            type="button"
+            id="tab-closed"
+            role="tab"
+            aria-selected="false"
+            onclick="switchMode('closed')"
+            class="tab-btn flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold border transition-all cursor-pointer"
+          >
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-amber-400 text-white text-xs font-extrabold shrink-0">4</span>
+            <span>한쪽이 막힌 관악기</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 대시보드 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- 좌측 영역 (7칸): 정상파 시각화 Canvas + 교과 원리 설명 카드 -->
+      <section class="lg:col-span-7 flex flex-col gap-6">
+
+        <!-- 시각화 뷰포트 카드 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+          <!-- 상단 상태 표시 및 시각화 옵션 토글 -->
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+            <div class="flex items-center gap-2">
+              <span id="mode-badge" class="px-3 py-1 rounded-full text-xs font-bold">현악기</span>
+              <span id="harmonic-title" class="text-base sm:text-lg font-bold text-slate-800"></span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 text-xs font-semibold text-slate-700 cursor-pointer transition">
+                <input
+                  type="checkbox"
+                  id="toggle-envelope"
+                  checked
+                  onchange="toggleEnvelopeVisibility(this.checked)"
+                  class="w-3.5 h-3.5 rounded accent-slate-800 cursor-pointer"
+                />
+                <span>반대 위상 점선</span>
+              </label>
+
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 text-xs font-semibold text-slate-700 cursor-pointer transition">
+                <input
+                  type="checkbox"
+                  id="toggle-nodes"
+                  checked
+                  onchange="toggleNodesVisibility(this.checked)"
+                  class="w-3.5 h-3.5 rounded accent-slate-800 cursor-pointer"
+                />
+                <span>마디와 배 표시</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- HTML5 Canvas + KaTeX 오버레이 레이어 -->
+          <div id="canvas-wrapper" class="canvas-wrapper border">
+            <canvas id="wave-canvas"></canvas>
+
+            <div id="overlay-layer" class="overlay-layer">
+              <!-- 상단 줄/관 길이 l 라벨 -->
+              <div id="overlay-l" class="overlay-badge bg-white/95 border border-slate-300 text-slate-800 text-xs sm:text-sm"></div>
+              <!-- 하단 정상파 파장 \lambda_n 라벨 -->
+              <div id="overlay-lambda" class="overlay-badge bg-white/95 border text-xs sm:text-sm"></div>
+              <!-- 마디/배 라벨 컨테이너 -->
+              <div id="overlay-markers"></div>
+            </div>
+          </div>
+
+          <!-- 재생 제어 및 고유 진동수 소리 듣기 바 -->
+          <div class="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="btn-play-pause"
+                onclick="togglePlayPause()"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer"
+              >
+                <svg id="icon-pause" class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" />
+                </svg>
+                <svg id="icon-play" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 20 20">
+                  <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                </svg>
+                <span id="play-pause-text">일시정지</span>
+              </button>
+
+              <!-- 화면 진동 빠르기 선택 -->
+              <div class="inline-flex items-center bg-slate-100 p-1 rounded-xl text-xs font-semibold">
+                <span class="px-2 text-slate-500 hidden sm:inline">화면 빠르기</span>
+                <button type="button" onclick="setSpeed(0.2)" data-speed="0.2" class="speed-btn px-2.5 py-1 rounded-lg transition cursor-pointer">0.2배속</button>
+                <button type="button" onclick="setSpeed(0.5)" data-speed="0.5" class="speed-btn px-2.5 py-1 rounded-lg transition cursor-pointer">0.5배속</button>
+                <button type="button" onclick="setSpeed(1.0)" data-speed="1.0" class="speed-btn px-2.5 py-1 rounded-lg transition cursor-pointer">1.0배속</button>
+              </div>
+            </div>
+
+            <!-- 소리 듣기 버튼 -->
+            <button
+              type="button"
+              id="btn-audio"
+              onclick="toggleAudio()"
+              class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border-2 text-xs sm:text-sm font-bold transition shadow-sm cursor-pointer"
+            >
+              <svg id="icon-sound-off" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+              </svg>
+              <svg id="icon-sound-on" class="w-4 h-4 shrink-0 hidden animate-pulse" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+              </svg>
+              <span id="audio-btn-label">고유 진동수 소리 듣기</span>
+              <span id="audio-freq-tex" class="font-bold"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 교과서 핵심 원리 및 대표 악기 예시 카드 -->
+        <div id="theory-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <!-- 대표 악기 예시 -->
+          <div class="flex flex-wrap items-center gap-2 pb-3.5 mb-3.5 border-b border-slate-100">
+            <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
+              대표 악기 예시
+            </span>
+            <div id="instrument-examples" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <!-- 교과 원리 설명 -->
+          <h2 id="theory-title" class="text-base sm:text-lg font-bold text-slate-900 mb-2"></h2>
+          <p id="theory-description" class="text-sm sm:text-base text-slate-700 leading-relaxed mb-3.5"></p>
+
+          <!-- 교과 공식 박스 -->
+          <div id="theory-formula-box" class="rounded-xl p-3.5 border text-center overflow-x-auto">
+            <div id="theory-formula" class="text-base sm:text-lg font-semibold text-slate-900"></div>
+          </div>
+
+          <!-- 기본 진동 / 배 진동 보조 설명 -->
+          <p id="theory-subnote" class="mt-3.5 text-xs sm:text-sm text-sky-700 font-medium leading-relaxed"></p>
+        </div>
+
+      </section>
+
+      <!-- 우측 영역 (5칸): 물리량 조작 패널 + 실시간 물리량 계산 카드 -->
+      <aside class="lg:col-span-5 flex flex-col gap-6">
+
+        <!-- 물리량 조절 패널 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col gap-5">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">물리량 조절하기</h2>
+            <button
+              type="button"
+              onclick="resetParameters()"
+              class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition cursor-pointer"
+            >
+              기본값 초기화
+            </button>
+          </div>
+
+          <!-- 1. 진동 차수 (n) 선택기 -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label class="text-sm font-bold text-slate-800">
+                진동 차수 (<span id="label-n-symbol"></span>)
+              </label>
+              <span id="val-n-display" class="text-sm font-bold px-2.5 py-0.5 rounded-lg"></span>
+            </div>
+            <div id="n-buttons-container" class="grid grid-cols-5 gap-1.5"></div>
+          </div>
+
+          <!-- 2. 줄/관의 길이 (l) 슬라이더 -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label for="slider-l" id="label-l-text" class="text-sm font-bold text-slate-800">
+                줄의 길이 (<span id="label-l-symbol"></span>)
+              </label>
+              <span id="val-l-display" class="text-sm font-bold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-800"></span>
+            </div>
+            <input
+              type="range"
+              id="slider-l"
+              min="0.20"
+              max="2.00"
+              step="0.05"
+              value="1.00"
+              oninput="updateLength(this.value)"
+            />
+            <div class="flex justify-between text-xs text-slate-500 mt-1.5">
+              <span id="min-l-label"></span>
+              <span id="mid-l-label"></span>
+              <span id="max-l-label"></span>
+            </div>
+          </div>
+
+          <!-- 3. 파동의 진행 속도 (v) 슬라이더 -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label for="slider-v" class="text-sm font-bold text-slate-800">
+                파동의 진행 속도 (<span id="label-v-symbol"></span>)
+              </label>
+              <span id="val-v-display" class="text-sm font-bold px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-800"></span>
+            </div>
+            <input
+              type="range"
+              id="slider-v"
+              min="50"
+              max="500"
+              step="10"
+              value="200"
+              oninput="updateVelocity(this.value)"
+            />
+            <div class="flex justify-between text-xs text-slate-500 mt-1.5">
+              <span id="min-v-label"></span>
+              <span id="mid-v-label"></span>
+              <span id="max-v-label"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 실시간 물리량 계산 카드 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-3.5">
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">실시간 물리량 계산</h2>
+            <span class="text-xs font-semibold text-slate-500">수치 대입 결과</span>
+          </div>
+
+          <!-- 정상파의 파장 -->
+          <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 mb-3 overflow-x-auto">
+            <div class="text-xs font-bold text-slate-500 mb-1">정상파의 파장</div>
+            <div id="calc-lambda" class="text-slate-900"></div>
+          </div>
+
+          <!-- 고유 진동수 -->
+          <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 mb-3 overflow-x-auto">
+            <div class="text-xs font-bold text-slate-500 mb-1">고유 진동수</div>
+            <div id="calc-freq" class="text-slate-900"></div>
+          </div>
+
+          <!-- 기본 진동수와의 배수 관계 -->
+          <div id="calc-harmonic-box" class="rounded-xl p-3.5 border overflow-x-auto">
+            <div class="text-xs font-bold text-slate-600 mb-1">기본 진동수와의 관계</div>
+            <div id="calc-harmonic" class="text-slate-900"></div>
+          </div>
+        </div>
+
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    /* ==========================================================================
+       1. 고교 물리학 교과 콘텐츠 및 악기 모드 정의
+       ========================================================================== */
+    const MODE_CONFIG = {
+      string: {
+        id: 'string',
+        badgeText: '현악기',
+        lengthNoun: '줄의 길이',
+        instruments: ['기타', '바이올린', '첼로', '가야금', '거문고'],
+        title: '2. 현악기에서 나는 소리',
+        description:
+          '현악기에서는 고정된 양쪽 끝이 마디가 되므로 줄의 길이를 $l$, 파동의 진행 속도를 $v$라고 하면, 이때 만들어지는 정상파의 파장과 진동수는 다음과 같다.',
+        formulaTex:
+          '\\lambda_n = \\frac{2l}{n}, \\qquad f_n = \\frac{v}{\\lambda_n} = \\frac{v}{2l}n \\quad (n = 1, 2, 3 \\cdots)',
+        subnote:
+          '$n = 1$일 때 가장 작은 진동수의 정상파를 기본 진동($f_1$), $n = 2$일 때를 기본 진동의 2배 진동($f_2 = 2f_1$), $n = 3$일 때를 3배 진동($f_3 = 3f_1$)이라고 하며, $f_n$을 고유 진동수라고 한다.',
+        allowedN: [1, 2, 3, 4, 5],
+        defaultL: 1.00,
+        vMin: 50,
+        vMax: 500,
+        vStep: 10,
+        defaultV: 200,
+        theme: {
+          accent: '#e11d48',
+          accentDark: '#be123c',
+          canvasBg: '#fdf2f4',
+          canvasBorder: '#fbcfe8',
+          waveStroke: '#db2777',
+          waveDash: '#64748b',
+          wallColor: '#0e7490',
+          softBg: '#fff1f2',
+          softBorder: '#fecdd3',
+          badgeBg: '#ffe4e6',
+          badgeText: '#be123c'
+        }
+      },
+      open: {
+        id: 'open',
+        badgeText: '양쪽이 열린 관악기',
+        lengthNoun: '관의 길이',
+        instruments: ['플루트', '리코더', '단소', '오보에'],
+        title: '3. 양쪽이 열린 관악기에서 나는 소리',
+        description:
+          '양쪽이 열린 관악기에서는 열린 양쪽 끝이 모두 배가 되므로 관의 길이가 반파장($\\frac{\\lambda}{2}$)의 정수 배일 때만 정상파가 만들어진다. 관의 길이를 $l$, 파동의 진행 속도를 $v$라고 하면, 정상파의 파장과 진동수는 다음과 같다.',
+        formulaTex:
+          '\\lambda_n = \\frac{2l}{n}, \\qquad f_n = \\frac{v}{\\lambda_n} = \\frac{v}{2l}n \\quad (n = 1, 2, 3 \\cdots)',
+        subnote:
+          '$n = 1$일 때 기본 진동($f_1 = \\frac{v}{2l}$), $n = 2$일 때 2배 진동($f_2 = 2f_1$), $n = 3$일 때 3배 진동($f_3 = 3f_1$)의 정상파가 만들어진다.',
+        allowedN: [1, 2, 3, 4, 5],
+        defaultL: 1.00,
+        vMin: 330,
+        vMax: 360,
+        vStep: 1,
+        defaultV: 340,
+        theme: {
+          accent: '#7c3aed',
+          accentDark: '#6d28d9',
+          canvasBg: '#f5f3ff',
+          canvasBorder: '#ddd6fe',
+          waveStroke: '#db2777',
+          waveDash: '#64748b',
+          wallColor: '#0e7490',
+          softBg: '#f5f3ff',
+          softBorder: '#ddd6fe',
+          badgeBg: '#ede9fe',
+          badgeText: '#6d28d9'
+        }
+      },
+      closed: {
+        id: 'closed',
+        badgeText: '한쪽이 막힌 관악기',
+        lengthNoun: '관의 길이',
+        instruments: ['클라리넷', '팬플룻', '시험관 불기'],
+        title: '4. 한쪽이 막힌 관악기에서 나는 소리',
+        description:
+          '한쪽이 막힌 관악기에서는 막힌 쪽 끝이 마디가 되고, 열린 쪽 끝이 배가 되므로 관의 길이가 반파장($\\frac{\\lambda}{2}$)의 정수 배에 $\\frac{\\lambda}{4}$를 더할 때만 정상파가 만들어진다. 관의 길이를 $l$, 파동의 진행 속도를 $v$라고 하면, 정상파의 파장과 진동수는 다음과 같다.',
+        formulaTex:
+          '\\lambda_n = \\frac{4l}{n}, \\qquad f_n = \\frac{v}{\\lambda_n} = \\frac{v}{4l}n \\quad (n = 1, 3, 5 \\cdots)',
+        subnote:
+          '한쪽이 막힌 관악기에서는 $n = 1$(기본 진동), $n = 3$(3배 진동), $n = 5$(5배 진동)와 같이 홀수 배의 고유 진동수만 만들어진다.',
+        allowedN: [1, 3, 5, 7, 9],
+        defaultL: 1.00,
+        vMin: 330,
+        vMax: 360,
+        vStep: 1,
+        defaultV: 340,
+        theme: {
+          accent: '#0284c7',
+          accentDark: '#0369a1',
+          canvasBg: '#f0f9ff',
+          canvasBorder: '#bae6fd',
+          waveStroke: '#db2777',
+          waveDash: '#64748b',
+          wallColor: '#0e7490',
+          softBg: '#f0f9ff',
+          softBorder: '#bae6fd',
+          badgeBg: '#e0f2fe',
+          badgeText: '#0369a1'
+        }
+      }
+    };
+
+    /* ==========================================================================
+       2. 전역 상태 (AppState)
+       ========================================================================== */
+    const state = {
+      mode: 'string',       // 'string' | 'open' | 'closed'
+      n: 1,                 // 진동 차수
+      l: 1.00,              // 줄 또는 관의 길이 (m)
+      v: 200,               // 파동의 진행 속도 (m/s)
+      showEnvelope: true,   // 반대 위상 점선 곡선 표시 여부
+      showNodes: true,      // 마디와 배 위치 표시 여부
+      isPlaying: true,      // 애니메이션 재생 상태
+      speedScale: 0.5,      // 화면 진동 빠르기 배속
+      phase: 0,             // 현재 위상 (rad)
+      lastTimestamp: 0,
+      isAudioOn: false      // 소리 재생 상태
+    };
+
+    /* ==========================================================================
+       3. 물리량 계산 엔진 (PhysicsEngine)
+       ========================================================================== */
+    function calculatePhysics() {
+      const { mode, n, l, v } = state;
+      if (mode === 'string' || mode === 'open') {
+        const lambda = (2 * l) / n;
+        const f1 = v / (2 * l);
+        const fn = f1 * n;
+        return { lambda, f1, fn };
+      } else {
+        const lambda = (4 * l) / n;
+        const f1 = v / (4 * l);
+        const fn = f1 * n;
+        return { lambda, f1, fn };
+      }
+    }
+
+    function getHarmonicName(n) {
+      return n === 1 ? '기본 진동' : `${n}배 진동`;
+    }
+
+    /* ==========================================================================
+       4. KaTeX 수식 렌더링 엔진 (MathRenderer)
+       ========================================================================== */
+    function renderTex(elementOrId, texString, displayMode = false) {
+      const el = typeof elementOrId === 'string' ? document.getElementById(elementOrId) : elementOrId;
+      if (!el) return;
+      if (window.katex && typeof window.katex.render === 'function') {
+        try {
+          window.katex.render(texString, el, {
+            throwOnError: false,
+            displayMode: displayMode
+          });
+          return;
+        } catch (err) {
+          console.warn('KaTeX render warning:', err);
+        }
+      }
+      el.textContent = texString;
+    }
+
+    function renderAutoMath(element) {
+      if (!element) return;
+      if (typeof window.renderMathInElement === 'function') {
+        try {
+          window.renderMathInElement(element, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '$', right: '$', display: false }
+            ],
+            throwOnError: false
+          });
+        } catch (err) {
+          console.warn('KaTeX auto-render warning:', err);
+        }
+      }
+    }
+
+    function initStaticSymbols() {
+      renderTex('label-n-symbol', 'n');
+      renderTex('label-l-symbol', 'l');
+      renderTex('label-v-symbol', 'v');
+      renderTex('min-l-label', '0.20\\text{ m}');
+      renderTex('mid-l-label', '1.00\\text{ m}');
+      renderTex('max-l-label', '2.00\\text{ m}');
+    }
+
+    /* ==========================================================================
+       5. 음향 합성 엔진 (Web Audio API)
+       ========================================================================== */
+    let audioCtx = null;
+    let oscillator = null;
+    let gainNode = null;
+
+    function toggleAudio() {
+      state.isAudioOn = !state.isAudioOn;
+      updateAudioButtonUI();
+      if (state.isAudioOn) {
+        startSound();
+      } else {
+        stopSound();
+      }
+    }
+
+    function startSound() {
+      try {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+
+        const { fn } = calculatePhysics();
+        const safeFreq = Math.min(Math.max(fn, 40), 3500);
+
+        oscillator = audioCtx.createOscillator();
+        gainNode = audioCtx.createGain();
+
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(safeFreq, audioCtx.currentTime);
+
+        gainNode.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.14, audioCtx.currentTime + 0.08);
+
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        oscillator.start();
+      } catch (e) {
+        console.warn('소리 재생을 시작할 수 없습니다:', e);
+      }
+    }
+
+    function updateSoundFrequency() {
+      if (!state.isAudioOn || !oscillator || !audioCtx) return;
+      const { fn } = calculatePhysics();
+      const safeFreq = Math.min(Math.max(fn, 40), 3500);
+      oscillator.frequency.setTargetAtTime(safeFreq, audioCtx.currentTime, 0.04);
+    }
+
+    function stopSound() {
+      if (oscillator && gainNode && audioCtx) {
+        try {
+          const now = audioCtx.currentTime;
+          gainNode.gain.cancelScheduledValues(now);
+          gainNode.gain.setValueAtTime(Math.max(gainNode.gain.value, 0.0001), now);
+          gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+          const oldOsc = oscillator;
+          setTimeout(() => {
+            try {
+              oldOsc.stop();
+              oldOsc.disconnect();
+            } catch (_) {}
+          }, 70);
+        } catch (_) {}
+      }
+      oscillator = null;
+      gainNode = null;
+    }
+
+    function updateAudioButtonUI() {
+      const btn = document.getElementById('btn-audio');
+      const iconOff = document.getElementById('icon-sound-off');
+      const iconOn = document.getElementById('icon-sound-on');
+      const label = document.getElementById('audio-btn-label');
+      const freqTexEl = document.getElementById('audio-freq-tex');
+      const cfg = MODE_CONFIG[state.mode];
+      const { fn } = calculatePhysics();
+      const fnStr = Number.isInteger(fn) ? fn.toString() : fn.toFixed(1);
+
+      renderTex(freqTexEl, `(${fnStr}\\text{ Hz})`);
+
+      if (state.isAudioOn) {
+        btn.style.backgroundColor = cfg.theme.accent;
+        btn.style.borderColor = cfg.theme.accent;
+        btn.style.color = '#ffffff';
+        iconOff.classList.add('hidden');
+        iconOn.classList.remove('hidden');
+        label.textContent = '소리 끄기';
+      } else {
+        btn.style.backgroundColor = '#ffffff';
+        btn.style.borderColor = cfg.theme.accent;
+        btn.style.color = cfg.theme.accentDark;
+        iconOff.classList.remove('hidden');
+        iconOn.classList.add('hidden');
+        label.textContent = '고유 진동수 소리 듣기';
+      }
+    }
+
+    /* ==========================================================================
+       6. UI 상태 전환 및 사용자 입력 핸들러
+       ========================================================================== */
+    function switchMode(newMode) {
+      state.mode = newMode;
+      const cfg = MODE_CONFIG[newMode];
+
+      // 한쪽이 막힌 관악기 전환 시 홀수 차수만 허용
+      if (!cfg.allowedN.includes(state.n)) {
+        state.n = 1;
+      }
+
+      // 속도가 현재 모드 범위를 벗어나면 기본값으로 설정
+      if (state.v < cfg.vMin || state.v > cfg.vMax) {
+        state.v = cfg.defaultV;
+      }
+
+      document.documentElement.style.setProperty('--accent-color', cfg.theme.accent);
+
+      // 상단 탭 활성 스타일 업데이트
+      ['string', 'open', 'closed'].forEach((m) => {
+        const tabBtn = document.getElementById(`tab-${m}`);
+        const active = m === newMode;
+        tabBtn.setAttribute('aria-selected', active ? 'true' : 'false');
+        if (active) {
+          tabBtn.style.backgroundColor = MODE_CONFIG[m].theme.softBg;
+          tabBtn.style.borderColor = MODE_CONFIG[m].theme.accent;
+          tabBtn.style.color = MODE_CONFIG[m].theme.accentDark;
+          tabBtn.classList.add('shadow-sm');
+        } else {
+          tabBtn.style.backgroundColor = '#ffffff';
+          tabBtn.style.borderColor = '#e2e8f0';
+          tabBtn.style.color = '#475569';
+          tabBtn.classList.remove('shadow-sm');
+        }
+      });
+
+      // Canvas 래퍼 스타일 업데이트
+      const canvasWrapper = document.getElementById('canvas-wrapper');
+      canvasWrapper.style.backgroundColor = cfg.theme.canvasBg;
+      canvasWrapper.style.borderColor = cfg.theme.canvasBorder;
+
+      // 상단 모드 배지
+      const modeBadge = document.getElementById('mode-badge');
+      modeBadge.textContent = cfg.badgeText;
+      modeBadge.style.backgroundColor = cfg.theme.badgeBg;
+      modeBadge.style.color = cfg.theme.badgeText;
+
+      // 줄/관의 길이 라벨 명칭 업데이트
+      const labelLText = document.getElementById('label-l-text');
+      labelLText.innerHTML = `${cfg.lengthNoun} (<span id="label-l-symbol"></span>)`;
+      renderTex('label-l-symbol', 'l');
+
+      // 속도 슬라이더 범위 갱신
+      const sliderV = document.getElementById('slider-v');
+      sliderV.min = cfg.vMin;
+      sliderV.max = cfg.vMax;
+      sliderV.step = cfg.vStep;
+      sliderV.value = state.v;
+
+      renderTex('min-v-label', `${cfg.vMin}\\text{ m/s}`);
+      renderTex('mid-v-label', `${Math.round((cfg.vMin + cfg.vMax) / 2)}\\text{ m/s}`);
+      renderTex('max-v-label', `${cfg.vMax}\\text{ m/s}`);
+
+      updateTheoryCard(cfg);
+      renderNButtons();
+      lastOverlaySignature = '';
+      updateAllDynamicUI();
+      updateSoundFrequency();
+    }
+
+    function updateTheoryCard(cfg) {
+      // 대표 악기 예시 배지
+      const examplesContainer = document.getElementById('instrument-examples');
+      examplesContainer.innerHTML = '';
+      cfg.instruments.forEach((inst) => {
+        const chip = document.createElement('span');
+        chip.className = 'px-2.5 py-1 rounded-full text-xs font-bold border';
+        chip.style.backgroundColor = cfg.theme.softBg;
+        chip.style.borderColor = cfg.theme.softBorder;
+        chip.style.color = cfg.theme.accentDark;
+        chip.textContent = inst;
+        examplesContainer.appendChild(chip);
+      });
+
+      document.getElementById('theory-title').textContent = cfg.title;
+
+      const descEl = document.getElementById('theory-description');
+      descEl.textContent = cfg.description;
+      renderAutoMath(descEl);
+
+      const formulaBox = document.getElementById('theory-formula-box');
+      formulaBox.style.backgroundColor = cfg.theme.softBg;
+      formulaBox.style.borderColor = cfg.theme.softBorder;
+      renderTex('theory-formula', cfg.formulaTex, true);
+
+      const subnoteEl = document.getElementById('theory-subnote');
+      subnoteEl.textContent = cfg.subnote;
+      renderAutoMath(subnoteEl);
+    }
+
+    function renderNButtons() {
+      const cfg = MODE_CONFIG[state.mode];
+      const container = document.getElementById('n-buttons-container');
+      container.innerHTML = '';
+
+      cfg.allowedN.forEach((nVal) => {
+        const btn = document.createElement('button');
+        const isSelected = state.n === nVal;
+        btn.type = 'button';
+        btn.onclick = () => selectN(nVal);
+        btn.className =
+          'flex flex-col items-center justify-center py-2 px-1 rounded-xl border text-center transition cursor-pointer';
+
+        if (isSelected) {
+          btn.style.backgroundColor = cfg.theme.accent;
+          btn.style.borderColor = cfg.theme.accent;
+          btn.style.color = '#ffffff';
+          btn.classList.add('shadow-sm');
+        } else {
+          btn.style.backgroundColor = '#f8fafc';
+          btn.style.borderColor = '#e2e8f0';
+          btn.style.color = '#334155';
+        }
+
+        const topSpan = document.createElement('span');
+        topSpan.className = 'text-xs sm:text-sm font-bold';
+        renderTex(topSpan, `n=${nVal}`);
+
+        const subSpan = document.createElement('span');
+        subSpan.className = 'text-[11px] mt-0.5 opacity-90 font-medium';
+        subSpan.textContent = getHarmonicName(nVal);
+
+        btn.appendChild(topSpan);
+        btn.appendChild(subSpan);
+        container.appendChild(btn);
+      });
+    }
+
+    function selectN(nVal) {
+      state.n = nVal;
+      renderNButtons();
+      lastOverlaySignature = '';
+      updateAllDynamicUI();
+      updateSoundFrequency();
+    }
+
+    function updateLength(val) {
+      state.l = parseFloat(val);
+      lastOverlaySignature = '';
+      updateAllDynamicUI();
+      updateSoundFrequency();
+    }
+
+    function updateVelocity(val) {
+      state.v = parseFloat(val);
+      updateAllDynamicUI();
+      updateSoundFrequency();
+    }
+
+    function toggleEnvelopeVisibility(checked) {
+      state.showEnvelope = checked;
+    }
+
+    function toggleNodesVisibility(checked) {
+      state.showNodes = checked;
+      lastOverlaySignature = '';
+    }
+
+    function togglePlayPause() {
+      state.isPlaying = !state.isPlaying;
+      const iconPause = document.getElementById('icon-pause');
+      const iconPlay = document.getElementById('icon-play');
+      const textEl = document.getElementById('play-pause-text');
+
+      if (state.isPlaying) {
+        iconPause.classList.remove('hidden');
+        iconPlay.classList.add('hidden');
+        textEl.textContent = '일시정지';
+      } else {
+        iconPause.classList.add('hidden');
+        iconPlay.classList.remove('hidden');
+        textEl.textContent = '재생';
+      }
+    }
+
+    function setSpeed(scale) {
+      state.speedScale = scale;
+      document.querySelectorAll('.speed-btn').forEach((btn) => {
+        const btnSpeed = parseFloat(btn.getAttribute('data-speed'));
+        if (btnSpeed === scale) {
+          btn.classList.add('bg-white', 'text-slate-900', 'shadow-sm');
+          btn.classList.remove('text-slate-600');
+        } else {
+          btn.classList.remove('bg-white', 'text-slate-900', 'shadow-sm');
+          btn.classList.add('text-slate-600');
+        }
+      });
+    }
+
+    function resetParameters() {
+      const cfg = MODE_CONFIG[state.mode];
+      state.n = 1;
+      state.l = cfg.defaultL;
+      state.v = cfg.defaultV;
+
+      document.getElementById('slider-l').value = state.l;
+      document.getElementById('slider-v').value = state.v;
+
+      renderNButtons();
+      lastOverlaySignature = '';
+      updateAllDynamicUI();
+      updateSoundFrequency();
+    }
+
+    /* ==========================================================================
+       7. 동적 수치 및 실시간 KaTeX 수식 대입 카드 갱신
+       ========================================================================== */
+    function updateAllDynamicUI() {
+      const cfg = MODE_CONFIG[state.mode];
+      const { n, l, v } = state;
+      const { lambda, f1, fn } = calculatePhysics();
+
+      // 상단 진동 차수 타이틀
+      const titleEl = document.getElementById('harmonic-title');
+      titleEl.innerHTML = `${getHarmonicName(n)} (<span id="title-n-tex"></span>)`;
+      renderTex('title-n-tex', `n = ${n}`);
+
+      // 우측 슬라이더 현재 값 배지 (100% KaTeX)
+      const valNDisplay = document.getElementById('val-n-display');
+      valNDisplay.style.backgroundColor = cfg.theme.badgeBg;
+      valNDisplay.style.color = cfg.theme.badgeText;
+      renderTex(valNDisplay, `n = ${n}\\text{ (${getHarmonicName(n)})}`);
+
+      renderTex('val-l-display', `l = ${l.toFixed(2)}\\text{ m}`);
+      renderTex('val-v-display', `v = ${v}\\text{ m/s}`);
+
+      // 실시간 수식 대입 결과 카드 (100% KaTeX)
+      const coeff = state.mode === 'closed' ? 4 : 2;
+      const lambdaStr = lambda >= 10 ? lambda.toFixed(1) : lambda.toFixed(2);
+      const fnStr = Number.isInteger(fn) ? fn.toString() : fn.toFixed(1);
+      const f1Str = Number.isInteger(f1) ? f1.toString() : f1.toFixed(1);
+
+      const lambdaTex =
+        `\\lambda_${n} = \\frac{${coeff}l}{${n}} = \\frac{${coeff} \\times ${l.toFixed(2)}\\text{ m}}{${n}} = ${lambdaStr}\\text{ m}`;
+      renderTex('calc-lambda', lambdaTex, true);
+
+      const freqTex =
+        `f_${n} = \\frac{v}{\\lambda_${n}} = \\frac{${v}\\text{ m/s}}{${lambdaStr}\\text{ m}} = ${fnStr}\\text{ Hz}`;
+      renderTex('calc-freq', freqTex, true);
+
+      const harmonicBox = document.getElementById('calc-harmonic-box');
+      harmonicBox.style.backgroundColor = cfg.theme.softBg;
+      harmonicBox.style.borderColor = cfg.theme.softBorder;
+
+      const harmonicTex =
+        n === 1
+          ? `f_1 = ${f1Str}\\text{ Hz} \\quad (\\text{가장 작은 고유 진동수: 기본 진동})`
+          : `f_${n} = ${n}f_1 = ${n} \\times ${f1Str}\\text{ Hz} = ${fnStr}\\text{ Hz}`;
+      renderTex('calc-harmonic', harmonicTex, true);
+
+      updateAudioButtonUI();
+    }
+
+    /* ==========================================================================
+       8. HTML5 Canvas 정상파 시각화 & PC 고해상도/리사이즈 안전 처리
+       ========================================================================== */
+    const canvas = document.getElementById('wave-canvas');
+    const ctx = canvas.getContext('2d');
+    let canvasW = 0;
+    let canvasH = 0;
+    let lastOverlaySignature = '';
+
+    function syncCanvasSize() {
+      const wrapper = document.getElementById('canvas-wrapper');
+      if (!wrapper) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const w = Math.floor(wrapper.clientWidth);
+      const h = Math.floor(wrapper.clientHeight);
+      if (w <= 0 || h <= 0) return;
+
+      if (w !== canvasW || h !== canvasH || canvas.width !== Math.round(w * dpr)) {
+        canvasW = w;
+        canvasH = h;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        lastOverlaySignature = '';
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    // PC 브라우저 창 크기 조절 및 분할 화면 너비 변화 감지
+    if (typeof ResizeObserver !== 'undefined') {
+      const resizeObserver = new ResizeObserver(() => {
+        syncCanvasSize();
+      });
+      resizeObserver.observe(document.getElementById('canvas-wrapper'));
+    }
+    window.addEventListener('resize', syncCanvasSize);
+
+    function drawSimulation() {
+      syncCanvasSize();
+      const W = canvasW;
+      const H = canvasH;
+      if (W <= 0 || H <= 0) return;
+
+      ctx.clearRect(0, 0, W, H);
+
+      const cfg = MODE_CONFIG[state.mode];
+      const { mode, n, l, showEnvelope, showNodes, phase } = state;
+      const { lambda } = calculatePhysics();
+
+      // 줄/관의 길이 l(0.20 m ~ 2.00 m)에 비례하는 가로 픽셀 길이
+      const maxBarWidth = Math.min(W * 0.78, 560);
+      const minBarWidth = Math.max(W * 0.16, 96);
+      const lengthRatio = (l - 0.20) / (2.00 - 0.20);
+      const drawWidth = minBarWidth + lengthRatio * (maxBarWidth - minBarWidth);
+
+      const startX = (W - drawWidth) / 2;
+      const endX = startX + drawWidth;
+      const centerY = H * 0.50;
+      const amplitude = Math.min(H * 0.145, 52);
+      const cosFactor = Math.cos(phase);
+
+      // -----------------------------------------------------------------------
+      // A. 상단 줄/관 길이 l 치수선
+      // -----------------------------------------------------------------------
+      const dimY = H * 0.15;
+      ctx.save();
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(startX, dimY - 10);
+      ctx.lineTo(startX, dimY + 10);
+      ctx.moveTo(endX, dimY - 10);
+      ctx.lineTo(endX, dimY + 10);
+      ctx.stroke();
+
+      drawArrowLine(ctx, startX, dimY, endX, dimY, '#475569', 1.5);
+      ctx.restore();
+
+      // -----------------------------------------------------------------------
+      // B. 악기 경계 구조물 (고정 지지대 / 관 벽면) 및 중심선
+      // -----------------------------------------------------------------------
+      ctx.save();
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.28)';
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(startX, centerY);
+      ctx.lineTo(endX, centerY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (mode === 'string') {
+        const postHalfH = amplitude + 24;
+        ctx.fillStyle = cfg.theme.wallColor;
+        ctx.fillRect(startX - 7, centerY - postHalfH, 7, postHalfH * 2);
+        ctx.fillRect(endX, centerY - postHalfH, 7, postHalfH * 2);
+      } else if (mode === 'open') {
+        const pipeHalfH = amplitude + 12;
+        ctx.fillStyle = cfg.theme.wallColor;
+        ctx.fillRect(startX, centerY - pipeHalfH - 6, drawWidth, 6);
+        ctx.fillRect(startX, centerY + pipeHalfH, drawWidth, 6);
+      } else if (mode === 'closed') {
+        const pipeHalfH = amplitude + 12;
+        ctx.fillStyle = cfg.theme.wallColor;
+        ctx.fillRect(startX, centerY - pipeHalfH - 6, drawWidth + 6, 6);
+        ctx.fillRect(startX, centerY + pipeHalfH, drawWidth + 6, 6);
+        ctx.fillRect(endX, centerY - pipeHalfH - 6, 6, (pipeHalfH + 6) * 2);
+      }
+      ctx.restore();
+
+      // -----------------------------------------------------------------------
+      // C. 정상파 파형 그리기
+      // -----------------------------------------------------------------------
+      const spatialShape = (u) => {
+        if (mode === 'string') {
+          return Math.sin(n * Math.PI * u);
+        } else if (mode === 'open') {
+          return Math.cos(n * Math.PI * u);
+        } else {
+          return Math.cos((n * Math.PI * u) / 2);
+        }
+      };
+
+      const steps = Math.max(180, Math.floor(drawWidth));
+
+      // 반대 위상 점선 곡선
+      if (showEnvelope) {
+        ctx.save();
+        ctx.strokeStyle = cfg.theme.waveDash;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const x = startX + u * drawWidth;
+          const y = centerY - amplitude * spatialShape(u) * (-cosFactor);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 현재 진동 실선 파형
+      ctx.save();
+      ctx.strokeStyle = cfg.theme.waveStroke;
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const x = startX + u * drawWidth;
+        const y = centerY - amplitude * spatialShape(u) * cosFactor;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // -----------------------------------------------------------------------
+      // D. 마디(Node)와 배(Antinode) 위치 표시
+      // -----------------------------------------------------------------------
+      const nodePositions = [];
+      const antinodePositions = [];
+
+      if (mode === 'string') {
+        for (let k = 0; k <= n; k++) nodePositions.push(k / n);
+        for (let k = 0; k < n; k++) antinodePositions.push((k + 0.5) / n);
+      } else if (mode === 'open') {
+        for (let k = 0; k < n; k++) nodePositions.push((k + 0.5) / n);
+        for (let k = 0; k <= n; k++) antinodePositions.push(k / n);
+      } else if (mode === 'closed') {
+        for (let k = 0; k < (n + 1) / 2; k++) {
+          nodePositions.push((2 * k + 1) / n);
+          antinodePositions.push((2 * k) / n);
+        }
+      }
+
+      if (showNodes) {
+        ctx.save();
+        antinodePositions.forEach((u) => {
+          const ax = startX + u * drawWidth;
+          ctx.strokeStyle = 'rgba(2, 132, 199, 0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(ax, centerY - amplitude);
+          ctx.lineTo(ax, centerY + amplitude);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = '#0284c7';
+          ctx.beginPath();
+          ctx.arc(ax, centerY - amplitude, 3.2, 0, Math.PI * 2);
+          ctx.arc(ax, centerY + amplitude, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        nodePositions.forEach((u) => {
+          const nx = startX + u * drawWidth;
+          ctx.fillStyle = '#e11d48';
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(nx, centerY, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      // -----------------------------------------------------------------------
+      // E. 하단 정상파 파장 \lambda_n 길이 비교 가이드 막대
+      // -----------------------------------------------------------------------
+      const lambdaY = H * 0.85;
+      const rawLambdaWidth = drawWidth * (lambda / l);
+      const maxVisibleWidth = W - 48;
+      const isTruncated = rawLambdaWidth > maxVisibleWidth;
+      const visibleLambdaWidth = Math.min(rawLambdaWidth, maxVisibleWidth);
+
+      ctx.save();
+      ctx.strokeStyle = cfg.theme.accent;
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      ctx.moveTo(startX, lambdaY - 8);
+      ctx.lineTo(startX, lambdaY + 8);
+      ctx.stroke();
+
+      if (!isTruncated) {
+        ctx.beginPath();
+        ctx.moveTo(startX + visibleLambdaWidth, lambdaY - 8);
+        ctx.lineTo(startX + visibleLambdaWidth, lambdaY + 8);
+        ctx.stroke();
+        drawArrowLine(ctx, startX, lambdaY, startX + visibleLambdaWidth, lambdaY, cfg.theme.accent, 2);
+      } else {
+        const solidEnd = startX + visibleLambdaWidth - 28;
+        drawArrowLine(ctx, startX, lambdaY, solidEnd, lambdaY, cfg.theme.accent, 2, true, false);
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(solidEnd, lambdaY);
+        ctx.lineTo(startX + visibleLambdaWidth, lambdaY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+
+      // -----------------------------------------------------------------------
+      // F. HTML KaTeX 오버레이 위치 및 수식 동기화
+      // -----------------------------------------------------------------------
+      syncOverlayLabels({
+        W,
+        H,
+        startX,
+        drawWidth,
+        dimY,
+        centerY,
+        amplitude,
+        lambdaY,
+        visibleLambdaWidth,
+        isTruncated,
+        nodePositions,
+        antinodePositions,
+        cfg
+      });
+    }
+
+    function drawArrowLine(ctx, x1, y1, x2, y2, color, lineWidth = 1.5, leftHead = true, rightHead = true) {
+      const headLen = 7;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = lineWidth;
+
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      if (leftHead && x2 - x1 > headLen * 2) {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x1 + headLen, y1 - 4);
+        ctx.lineTo(x1 + headLen, y1 + 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (rightHead && x2 - x1 > headLen * 2) {
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen, y2 - 4);
+        ctx.lineTo(x2 - headLen, y2 + 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function clampBadgeX(desiredX, badgeEl, containerW) {
+      const halfW = (badgeEl ? badgeEl.offsetWidth : 80) / 2;
+      const minX = halfW + 10;
+      const maxX = Math.max(minX, containerW - halfW - 10);
+      return Math.min(Math.max(desiredX, minX), maxX);
+    }
+
+    function syncOverlayLabels(info) {
+      const {
+        W,
+        startX,
+        drawWidth,
+        dimY,
+        centerY,
+        amplitude,
+        lambdaY,
+        visibleLambdaWidth,
+        isTruncated,
+        nodePositions,
+        antinodePositions,
+        cfg
+      } = info;
+
+      const { mode, n, l, showNodes } = state;
+      const { lambda } = calculatePhysics();
+
+      const overlayL = document.getElementById('overlay-l');
+      const overlayLambda = document.getElementById('overlay-lambda');
+
+      const coeff = mode === 'closed' ? 4 : 2;
+      const lambdaRatioTex =
+        n === 1
+          ? `${coeff}l`
+          : coeff % n === 0
+          ? `${coeff / n === 1 ? '' : coeff / n}l`
+          : `\\frac{${coeff}}{${n}}l`;
+
+      const signature = `${mode}|${n}|${l.toFixed(2)}|${showNodes}|${isTruncated}`;
+      if (signature !== lastOverlaySignature) {
+        lastOverlaySignature = signature;
+
+        renderTex(overlayL, `l = ${l.toFixed(2)}\\text{ m}`);
+        const arrowNote = isTruncated ? '\\text{ (화면 밖 연장)}' : '';
+        renderTex(
+          overlayLambda,
+          `\\lambda_${n} = ${lambdaRatioTex} = ${lambda.toFixed(2)}\\text{ m}${arrowNote}`
+        );
+
+        // 마디/배 라벨 재생성 (벽면과 겹치지 않는 대표 위치 선택)
+        const markersContainer = document.getElementById('overlay-markers');
+        markersContainer.innerHTML = '';
+
+        if (showNodes) {
+          if (nodePositions.length > 0) {
+            // 현악기처럼 양 끝이 마디인 경우 내부 마디가 있으면 내부 마디 우선 표시
+            const nodeIdx = mode === 'string' && nodePositions.length > 2 ? 1 : 0;
+            const nodeTag = document.createElement('span');
+            nodeTag.className = 'overlay-badge bg-rose-600 text-white text-[11px]';
+            nodeTag.textContent = '마디';
+            nodeTag.dataset.type = 'node';
+            nodeTag.dataset.u = nodePositions[nodeIdx];
+            markersContainer.appendChild(nodeTag);
+          }
+
+          if (antinodePositions.length > 0) {
+            // 열린 관처럼 왼쪽 끝이 배인 경우 내부 배가 있으면 내부 배 우선 표시
+            const antiIdx = mode === 'open' && antinodePositions.length > 2 ? 1 : 0;
+            const antiTag = document.createElement('span');
+            antiTag.className = 'overlay-badge bg-sky-600 text-white text-[11px]';
+            antiTag.textContent = '배';
+            antiTag.dataset.type = 'antinode';
+            antiTag.dataset.u = antinodePositions[antiIdx];
+            markersContainer.appendChild(antiTag);
+          }
+        }
+      }
+
+      // 오버레이 좌표 계산 및 화면 경계 내 클램핑 (PC 화면에서 잘림 방지)
+      overlayL.style.left = `${clampBadgeX(startX + drawWidth / 2, overlayL, W)}px`;
+      overlayL.style.top = `${dimY - 22}px`;
+
+      overlayLambda.style.left = `${clampBadgeX(startX + visibleLambdaWidth / 2, overlayLambda, W)}px`;
+      overlayLambda.style.top = `${lambdaY + 23}px`;
+      overlayLambda.style.borderColor = cfg.theme.softBorder;
+      overlayLambda.style.color = cfg.theme.accentDark;
+
+      const markersContainer = document.getElementById('overlay-markers');
+      Array.from(markersContainer.children).forEach((tag) => {
+        const u = parseFloat(tag.dataset.u);
+        const rawX = startX + u * drawWidth;
+        tag.style.left = `${clampBadgeX(rawX, tag, W)}px`;
+        if (tag.dataset.type === 'node') {
+          tag.style.top = `${centerY + 20}px`;
+        } else {
+          tag.style.top = `${centerY - amplitude - 18}px`;
+        }
+      });
+    }
+
+    /* ==========================================================================
+       9. 메인 애니메이션 루프 및 초기화
+       ========================================================================== */
+    function animate(timestamp) {
+      if (!state.lastTimestamp) state.lastTimestamp = timestamp;
+      const dt = Math.min((timestamp - state.lastTimestamp) / 1000, 0.1);
+      state.lastTimestamp = timestamp;
+
+      if (state.isPlaying) {
+        const { fn } = calculatePhysics();
+        const visualAngularFreq = (fn / 120) * 2 * Math.PI * state.speedScale;
+        const clampedAngularFreq = Math.min(
+          Math.max(visualAngularFreq, 1.8 * state.speedScale),
+          28 * state.speedScale
+        );
+        state.phase = (state.phase + clampedAngularFreq * dt) % (Math.PI * 2);
+      }
+
+      drawSimulation();
+      requestAnimationFrame(animate);
+    }
+
+    function bootApp() {
+      syncCanvasSize();
+      initStaticSymbols();
+      setSpeed(0.5);
+      switchMode('string');
+      requestAnimationFrame(animate);
+    }
+
+    if (document.readyState === 'complete') {
+      bootApp();
+    } else {
+      window.addEventListener('load', bootApp);
+    }
+  </script>
+</body>
+</html>
